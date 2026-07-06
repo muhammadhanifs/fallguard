@@ -1,0 +1,260 @@
+package com.example.fallguard.firebase;
+
+import android.util.Log;
+
+import com.example.fallguard.model.FallDetectionData;
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.Query;
+import com.google.firebase.database.ValueEventListener;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public class FirebaseHelper {
+    private static final String TAG = "FirebaseHelper";
+
+    private DatabaseReference databaseRef;
+    private DatabaseReference sensorRef;
+    private DatabaseReference detectionsRef;
+    private DatabaseReference historyRef;
+
+    // ─── Callback interfaces ───────────────────────────────────────────────────
+
+    public interface FirebaseCallback {
+        void onSuccess(String message);
+        void onError(String error);
+    }
+
+    public interface DetectionListCallback {
+        void onDataLoaded(List<FallDetectionData> detections);
+        void onError(String error);
+    }
+
+    public interface DetectionCallback {
+        void onNewDetection(FallDetectionData data);
+    }
+
+    // ─── Constructor ───────────────────────────────────────────────────────────
+
+    public FirebaseHelper() {
+        FirebaseDatabase database = FirebaseDatabase.getInstance();
+        databaseRef   = database.getReference();
+        sensorRef     = databaseRef.child("sensor");
+        sensorRef.keepSynced(true);
+        detectionsRef = databaseRef.child("detections");
+        historyRef    = databaseRef.child("history");
+
+        try {
+            // database.setPersistenceEnabled(true); // dinonaktifkan
+        } catch (Exception e) {
+            Log.e(TAG, "Persistence already enabled", e);
+        }
+    }
+
+    // ─── Listen real-time dari sensor radar ───────────────────────────────────
+
+    public void listenForNewDetections(DetectionCallback callback) {
+        sensorRef.addValueEventListener(new ValueEventListener() {
+            @Override
+            public void onDataChange(DataSnapshot snapshot) {
+                try {
+                    // Baca semua field dari /sensor termasuk id yang dikirim ESP32
+                    Integer fallStatus    = snapshot.child("fall_status").getValue(Integer.class);
+                    Integer humanPresence = snapshot.child("human_presence").getValue(Integer.class);
+                    Integer motionInfo    = snapshot.child("motion_information").getValue(Integer.class);
+                    String  deviceId      = snapshot.child("device_id").getValue(String.class);
+
+                    // Baca id yang dikirim langsung dari ESP32
+                    // id bisa berupa Integer atau Long tergantung tipe data di Firebase
+                    Object idRaw = snapshot.child("id").getValue();
+                    String sensorId = "0";
+                    if (idRaw instanceof Long) {
+                        sensorId = String.valueOf((Long) idRaw);
+                    } else if (idRaw instanceof Integer) {
+                        sensorId = String.valueOf((Integer) idRaw);
+                    } else if (idRaw instanceof String) {
+                        sensorId = (String) idRaw;
+                    }
+
+                    if (fallStatus == null) {
+                        Log.w(TAG, "fall_status tidak ditemukan di /sensor");
+                        return;
+                    }
+
+                    // Bungkus semua data ke objek model
+                    FallDetectionData data = new FallDetectionData();
+                    data.setId(sensorId);
+                    data.setStatus(fallStatus);
+                    data.setDeviceId(deviceId != null ? deviceId : "ESP32_RADAR_01");
+                    data.setTimestamp(new Date());
+                    data.setSimulated(false);
+                    data.setHumanPresence(humanPresence != null ? humanPresence : 0);
+                    data.setMotionInfo(motionInfo != null ? motionInfo : 0);
+
+                    Log.d(TAG, "Data sensor → id=" + sensorId
+                            + ", fall_status=" + fallStatus
+                            + ", human_presence=" + humanPresence
+                            + ", motion_information=" + motionInfo);
+
+                    // Kirim ke Activity / Service
+                    callback.onNewDetection(data);
+
+                    // Simpan riwayat ke /detections dan /history
+                    saveDetectionToHistory(data, fallStatus, humanPresence, motionInfo, sensorId);
+
+                } catch (Exception e) {
+                    Log.e(TAG, "Error membaca data sensor", e);
+                }
+            }
+
+            @Override
+            public void onCancelled(DatabaseError error) {
+                Log.e(TAG, "Listener /sensor dibatalkan: " + error.getMessage());
+            }
+        });
+    }
+
+    // ─── Simpan ke /detections ─────────────────────────────────────────────────
+
+    private void saveDetectionToHistory(FallDetectionData data,
+                                        Integer fallStatus,
+                                        Integer humanPresence,
+                                        Integer motionInfo,
+                                        String sensorId) {
+        String detectionId = detectionsRef.push().getKey();
+        if (detectionId == null) return;
+
+        Map<String, Object> detectionMap = new HashMap<>();
+        detectionMap.put("id",                 sensorId);   // ID dari ESP32
+        detectionMap.put("deviceId",           data.getDeviceId());
+        detectionMap.put("status",             fallStatus);
+        detectionMap.put("fall_status",        fallStatus);
+        detectionMap.put("human_presence",     humanPresence != null ? humanPresence : 0);
+        detectionMap.put("motion_information", motionInfo != null ? motionInfo : 0);
+        detectionMap.put("timestamp",          data.getTimestamp().getTime());
+        detectionMap.put("timestamp_str",      new SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(data.getTimestamp()));
+        detectionMap.put("isSimulated",        false);
+        detectionMap.put("processed",          false);
+
+        detectionsRef.child(detectionId).setValue(detectionMap)
+                .addOnSuccessListener(v -> {
+                    Log.d(TAG, "Tersimpan dengan ID sensor: " + sensorId);
+                    saveToHistory(detectionId, data, sensorId);
+                })
+                .addOnFailureListener(e -> Log.e(TAG, "Gagal simpan", e));
+    }
+
+    // ─── Simpan ke /history/{tanggal} ─────────────────────────────────────────
+
+    private void saveToHistory(String detectionId, FallDetectionData data,
+                               String sensorId) {
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        String dateKey = dateFormat.format(data.getTimestamp());
+
+        Map<String, Object> historyMap = new HashMap<>();
+        historyMap.put("id",                 sensorId);
+        historyMap.put("deviceId",           data.getDeviceId());
+        historyMap.put("status",             data.getStatus());
+        historyMap.put("human_presence",     data.getHumanPresence());
+        historyMap.put("motion_information", data.getMotionInfo());
+        historyMap.put("timestamp",          data.getTimestamp().getTime());
+        historyMap.put("timestamp_str",      new SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(data.getTimestamp()));
+        historyMap.put("isSimulated",        data.isSimulated());
+
+        historyRef.child(dateKey).child(detectionId).setValue(historyMap)
+                .addOnSuccessListener(v  -> Log.d(TAG, "Saved to history: " + dateKey))
+                .addOnFailureListener(e -> Log.e(TAG, "Failed to save to history", e));
+    }
+
+    // ─── Save manual (FirebaseTestActivity) ───────────────────────────────────
+
+    public void saveDetection(FallDetectionData data, FirebaseCallback callback) {
+        String detectionId = detectionsRef.push().getKey();
+        if (detectionId == null) {
+            callback.onError("Failed to generate detection ID");
+            return;
+        }
+
+        Map<String, Object> detectionMap = new HashMap<>();
+        detectionMap.put("id",          data.getId());
+        detectionMap.put("deviceId",    data.getDeviceId());
+        detectionMap.put("status",      data.getStatus());
+        detectionMap.put("timestamp",   data.getTimestamp().getTime());
+        detectionMap.put("isSimulated", data.isSimulated());
+        detectionMap.put("processed",   false);
+
+        detectionsRef.child(detectionId).setValue(detectionMap)
+                .addOnSuccessListener(aVoid -> {
+                    Log.d(TAG, "Detection saved: " + detectionId);
+                    callback.onSuccess("Detection saved successfully");
+                    saveToHistory(detectionId, data, data.getId());
+                })
+                .addOnFailureListener(e -> {
+                    Log.e(TAG, "Failed to save detection", e);
+                    callback.onError("Failed to save: " + e.getMessage());
+                });
+    }
+
+    // ─── Get recent detections ─────────────────────────────────────────────────
+
+    public void getRecentDetections(DetectionListCallback callback) {
+        Query query = detectionsRef.orderByChild("timestamp").limitToLast(50);
+
+        query.addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(DataSnapshot dataSnapshot) {
+                List<FallDetectionData> detections = new ArrayList<>();
+                for (DataSnapshot snapshot : dataSnapshot.getChildren()) {
+                    FallDetectionData data = parseDetection(snapshot);
+                    if (data != null) detections.add(data);
+                }
+                callback.onDataLoaded(detections);
+            }
+
+            @Override
+            public void onCancelled(DatabaseError error) {
+                Log.e(TAG, "Failed to load detections", error.toException());
+                callback.onError(error.getMessage());
+            }
+        });
+    }
+
+    private FallDetectionData parseDetection(DataSnapshot snapshot) {
+        try {
+            Object  idRaw       = snapshot.child("id").getValue();
+            String  id          = idRaw != null ? String.valueOf(idRaw) : "0";
+            String  deviceId    = snapshot.child("deviceId").getValue(String.class);
+            Integer status      = snapshot.child("status").getValue(Integer.class);
+            Long    timestamp   = snapshot.child("timestamp").getValue(Long.class);
+            Boolean isSimulated = snapshot.child("isSimulated").getValue(Boolean.class);
+            Integer hp          = snapshot.child("human_presence").getValue(Integer.class);
+            Integer mi          = snapshot.child("motion_information").getValue(Integer.class);
+
+            if (status == null || timestamp == null) return null;
+
+            FallDetectionData data = new FallDetectionData();
+            data.setId(id);
+            data.setDeviceId(deviceId != null ? deviceId : "ESP32_RADAR_01");
+            data.setStatus(status);
+            data.setTimestamp(new Date(timestamp));
+            data.setSimulated(isSimulated != null && isSimulated);
+            data.setHumanPresence(hp != null ? hp : 0);
+            data.setMotionInfo(mi != null ? mi : 0);
+
+            return data;
+        } catch (Exception e) {
+            Log.e(TAG, "Error parsing detection", e);
+            return null;
+        }
+    }
+}

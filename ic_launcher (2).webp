@@ -1,0 +1,109 @@
+package com.example.fallguard;
+
+import android.os.Bundle;
+import android.util.Log;
+import android.widget.Button;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.example.fallguard.firebase.FirebaseHelper;
+import com.example.fallguard.model.FallDetectionData;
+
+import java.util.Date;
+import java.util.List;
+
+public class FirebaseTestActivity extends AppCompatActivity {
+    private static final String TAG = "FirebaseTestActivity";
+
+    private FirebaseHelper firebaseHelper;
+    private TextView tvStatus;
+    private TextView tvResult;
+    private Button btnTestSave;
+    private Button btnLoadData;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_firebase_test);
+
+        // Initialize views
+        tvStatus = findViewById(R.id.tvStatus);
+        tvResult = findViewById(R.id.tvResult);
+        btnTestSave = findViewById(R.id.btnTestSave);
+        btnLoadData = findViewById(R.id.btnLoadData);
+
+        // Initialize Firebase
+        firebaseHelper = new FirebaseHelper();
+
+        tvStatus.setText("Status: Firebase Initialized");
+
+        // Button listeners
+        btnTestSave.setOnClickListener(v -> testSaveData());
+        btnLoadData.setOnClickListener(v -> loadRecentData());
+    }
+
+    private void testSaveData() {
+        tvStatus.setText("Status: Saving data...");
+
+        // Create test data
+        FallDetectionData testData = new FallDetectionData();
+        testData.setStatus(1);  // Fall detected
+        testData.setDeviceId("FALLGUARD_TEST");
+        testData.setTimestamp(new Date());
+        testData.setSimulated(true);
+
+        // Save to Firebase
+        firebaseHelper.saveDetection(testData, new FirebaseHelper.FirebaseCallback() {
+            @Override
+            public void onSuccess(String message) {
+                tvStatus.setText("Status: " + message);
+                tvResult.setText("✅ Data berhasil disimpan!\nTimestamp: " + testData.getTimestamp());
+                Toast.makeText(FirebaseTestActivity.this,
+                        "Success!", Toast.LENGTH_SHORT).show();
+                Log.d(TAG, "Save success: " + message);
+            }
+
+            @Override
+            public void onError(String error) {
+                tvStatus.setText("Status: Error");
+                tvResult.setText("❌ Error: " + error);
+                Toast.makeText(FirebaseTestActivity.this,
+                        "Failed: " + error, Toast.LENGTH_LONG).show();
+                Log.e(TAG, "Save error: " + error);
+            }
+        });
+    }
+
+    private void loadRecentData() {
+        tvStatus.setText("Status: Loading data...");
+
+        firebaseHelper.getRecentDetections(new FirebaseHelper.DetectionListCallback() {
+            @Override
+            public void onDataLoaded(List<FallDetectionData> detections) {
+                tvStatus.setText("Status: Loaded " + detections.size() + " records");
+
+                StringBuilder result = new StringBuilder();
+                result.append("Recent Detections (").append(detections.size()).append("):\n\n");
+
+                for (int i = 0; i < Math.min(5, detections.size()); i++) {
+                    FallDetectionData data = detections.get(i);
+                    result.append(i + 1).append(". ")
+                            .append(data.getStatusText())
+                            .append(" - ").append(data.getDeviceId())
+                            .append("\n");
+                }
+
+                tvResult.setText(result.toString());
+            }
+
+            @Override
+            public void onError(String error) {
+                tvStatus.setText("Status: Error loading data");
+                tvResult.setText("❌ Error: " + error);
+                Log.e(TAG, "Load error: " + error);
+            }
+        });
+    }
+}

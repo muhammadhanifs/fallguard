@@ -1,0 +1,84 @@
+package com.example.fallguard.model;
+
+import java.util.Date;
+
+public class FallDetectionData {
+    private String id;            // ID berurutan: 001, 002, 003, ...
+    private int status;           // 0 = Normal, 1 = Fall Detected
+    private Date timestamp;
+    private String deviceId;
+    private boolean isSimulated;
+    private int humanPresence;    // 0 = Tidak Ada Orang, 1 = Ada Orang
+    private int motionInfo;       // 0 = None, 1 = Still, 2 = Active
+
+    // Default constructor (required for Firebase)
+    public FallDetectionData() {
+        this.timestamp     = new Date();
+        this.isSimulated   = false;
+        this.humanPresence = 0;
+        this.motionInfo    = 0;
+        this.id            = "000";
+    }
+
+    // Constructor with parameters
+    public FallDetectionData(int status, String deviceId) {
+        this.status        = status;
+        this.deviceId      = deviceId;
+        this.timestamp     = new Date();
+        this.isSimulated   = false;
+        this.humanPresence = 0;
+        this.motionInfo    = 0;
+        this.id            = "000";
+    }
+
+    // Getters and Setters
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+
+    public int getStatus() { return status; }
+    public void setStatus(int status) { this.status = status; }
+
+    public Date getTimestamp() { return timestamp; }
+    public void setTimestamp(Date timestamp) { this.timestamp = timestamp; }
+
+    public String getDeviceId() { return deviceId; }
+    public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
+
+    public boolean isSimulated() { return isSimulated; }
+    public void setSimulated(boolean simulated) { isSimulated = simulated; }
+
+    public int getHumanPresence() { return humanPresence; }
+    public void setHumanPresence(int humanPresence) { this.humanPresence = humanPresence; }
+
+    public int getMotionInfo() { return motionInfo; }
+    public void setMotionInfo(int motionInfo) { this.motionInfo = motionInfo; }
+
+    // Helper methods
+    public boolean isFallDetected() { return status == 1; }
+
+    public String getStatusText() { return status == 1 ? "Fall Detected" : "Normal"; }
+
+    public String getHumanPresenceText() {
+        return humanPresence == 1 ? "Ada Orang" : "Tidak Ada";
+    }
+
+    public String getMotionInfoText() {
+        switch (motionInfo) {
+            case 1:  return "Still";
+            case 2:  return "Active";
+            default: return "None";
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "FallDetectionData{" +
+                "id='" + id + '\'' +
+                ", status=" + status +
+                ", humanPresence=" + humanPresence +
+                ", motionInfo=" + motionInfo +
+                ", timestamp=" + timestamp +
+                ", deviceId='" + deviceId + '\'' +
+                '}';
+    }
+}

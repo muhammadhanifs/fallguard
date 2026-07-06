@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="32dp"
+    android:background="#0F172A">
+
+    <!-- Lingkaran Icon -->
+    <LinearLayout
+        android:layout_width="80dp"
+        android:layout_height="80dp"
+        android:gravity="center"
+        android:background="#1E3A5F"
+        android:layout_marginBottom="16dp">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🛡"
+            android:textSize="36sp"/>
+    </LinearLayout>
+
+    <!-- Judul -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="FallGuard Monitor"
+        android:textColor="#FFFFFF"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Sistem Deteksi Jatuh Real-Time"
+        android:textColor="#94A3B8"
+        android:textSize="14sp"
+        android:layout_marginBottom="8dp"/>
+
+    <!-- Status Server -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🟢 Cloud Server Terhubung"
+        android:textColor="#4ADE80"
+        android:textSize="12sp"
+        android:layout_marginBottom="32dp"/>
+
+    <!-- Input Username -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Username"
+        android:textColor="#94A3B8"
+        android:textSize="13sp"
+        android:layout_marginBottom="6dp"/>
+
+    <EditText
+        android:id="@+id/etUsername"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:hint="Masukkan username"
+        android:textColorHint="#475569"
+        android:textColor="#FFFFFF"
+        android:background="#1E293B"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:inputType="text"
+        android:layout_marginBottom="16dp"/>
+
+    <!-- Input Password -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Password"
+        android:textColor="#94A3B8"
+        android:textSize="13sp"
+        android:layout_marginBottom="6dp"/>
+
+    <EditText
+        android:id="@+id/etPassword"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:hint="Masukkan password"
+        android:textColorHint="#475569"
+        android:textColor="#FFFFFF"
+        android:background="#1E293B"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:inputType="textPassword"
+        android:layout_marginBottom="24dp"/>
+
+    <!-- Tombol Login -->
+    <Button
+        android:id="@+id/btnLogin"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:text="MASUK"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:backgroundTint="#3B82F6"
+        android:layout_marginBottom="16dp"/>
+
+    <!-- Info Demo -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Demo: admin / admin123"
+        android:textColor="#475569"
+        android:textSize="12sp"
+        android:gravity="center"
+        android:background="#1E293B"
+        android:padding="10dp"/>
+    <!-- Status Firebase -->
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="#4ADE80"
+        android:textSize="12sp"
+        android:gravity="center"
+        android:padding="8dp"
+        android:layout_marginTop="8dp"/>
+</LinearLayout>

@@ -1,0 +1,151 @@
+package com.example.fallguard;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.os.IBinder;
+import android.util.Log;
+
+import androidx.core.app.NotificationCompat;
+
+import com.example.fallguard.firebase.FirebaseHelper;
+
+public class FallGuardService extends Service {
+
+    private static final String TAG             = "FallGuardService";
+    private static final String CHANNEL_SERVICE = "fallguard_service";  // channel notif "sedang berjalan"
+    private static final String CHANNEL_ALERT   = "fall_channel";       // channel notif "jatuh!"
+    private static final int    NOTIF_SERVICE_ID = 1;                   // ID notif foreground (permanen)
+    private static final int    NOTIF_ALERT_ID   = 2;                   // ID notif jatuh
+
+    private FirebaseHelper firebaseHelper;
+
+    // ─────────────────────────────────────────────────────────────
+    // LIFECYCLE
+    // ─────────────────────────────────────────────────────────────
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createNotificationChannels();
+        // Tampilkan notifikasi permanen di status bar (wajib untuk Foreground Service)
+        startForeground(NOTIF_SERVICE_ID, buildServiceNotification());
+        startFirebaseListener();
+        Log.d(TAG, "FallGuardService started");
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        // START_STICKY = sistem akan restart service otomatis jika terbunuh
+        return START_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null; // Tidak perlu binding
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        Log.d(TAG, "FallGuardService destroyed");
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIREBASE LISTENER
+    // ─────────────────────────────────────────────────────────────
+
+    private void startFirebaseListener() {
+        firebaseHelper = new FirebaseHelper();
+        firebaseHelper.listenForNewDetections(data -> {
+            Log.d(TAG, "Data diterima dari sensor → status=" + data.getStatus());
+            if (data.getStatus() == 1) {
+                // Kirim notifikasi peringatan jatuh
+                sendFallNotification(data.getDeviceId());
+            }
+        });
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // NOTIFIKASI
+    // ─────────────────────────────────────────────────────────────
+
+    /** Buat channel untuk notifikasi foreground service (ikon kecil di status bar) */
+    private void createNotificationChannels() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+
+        // Channel 1: notifikasi "FallGuard sedang berjalan" (prioritas rendah, tidak bunyi)
+        NotificationChannel serviceChannel = new NotificationChannel(
+                CHANNEL_SERVICE,
+                "FallGuard Monitoring",
+                NotificationManager.IMPORTANCE_LOW
+        );
+        serviceChannel.setDescription("Menandakan FallGuard aktif memantau di latar belakang");
+        nm.createNotificationChannel(serviceChannel);
+
+        // Channel 2: notifikasi darurat jatuh (prioritas tinggi, bunyi + getar)
+        NotificationChannel alertChannel = new NotificationChannel(
+                CHANNEL_ALERT,
+                "Deteksi Jatuh",
+                NotificationManager.IMPORTANCE_HIGH
+        );
+        alertChannel.setDescription("Notifikasi darurat saat jatuh terdeteksi");
+        alertChannel.enableVibration(true);
+        alertChannel.setVibrationPattern(new long[]{0, 500, 200, 500});
+        nm.createNotificationChannel(alertChannel);
+    }
+
+    /** Notifikasi kecil permanen di status bar selama service berjalan */
+    private Notification buildServiceNotification() {
+        // Tap notifikasi → buka DetectionActivity
+        Intent intent = new Intent(this, DetectionActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(
+                this, 0, intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+        );
+
+        return new NotificationCompat.Builder(this, CHANNEL_SERVICE)
+                .setContentTitle("FallGuard Aktif")
+                .setContentText("Memantau deteksi jatuh di latar belakang...")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setContentIntent(pi)
+                .setOngoing(true)   // tidak bisa di-swipe oleh user
+                .build();
+    }
+
+    /** Notifikasi darurat saat fall_status = 1 */
+    private void sendFallNotification(String deviceId) {
+        Intent intent = new Intent(this, DetectionActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(
+                this, 0, intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+        );
+
+        String waktu = new java.text.SimpleDateFormat(
+                "HH:mm:ss", java.util.Locale.getDefault())
+                .format(new java.util.Date());
+
+        Notification notif = new NotificationCompat.Builder(this, CHANNEL_ALERT)
+                .setContentTitle("⚠️ JATUH TERDETEKSI!")
+                .setContentText("Perangkat: " + deviceId + " | " + waktu)
+                .setStyle(new NotificationCompat.BigTextStyle()
+                        .bigText("Perangkat " + deviceId + " mendeteksi kejadian jatuh "
+                                + "pada pukul " + waktu + ".\n\nSegera periksa kondisi pasien!"))
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentIntent(pi)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setColor(0xFFEF4444)
+                .setVibrate(new long[]{0, 500, 200, 500})
+                .setAutoCancel(true)
+                .build();
+
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.notify(NOTIF_ALERT_ID, notif);
+        Log.d(TAG, "Notifikasi jatuh dikirim untuk " + deviceId);
+    }
+}
